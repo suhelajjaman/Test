@@ -32,7 +32,7 @@
         <span id="vrtPrice">--</span>
         <span id="vrtChange" class="stock-change"></span>
       </p>
-      <p class="game-help" id="vrtStatus">Live quote not configured. See the QUOTE_URL setting in index.html.</p>
+      <p class="game-help" id="vrtStatus">Loading quote from Yahoo Finance…</p>
     </section>
 
     <section>
@@ -280,10 +280,9 @@
   </script>
 
   <script>
-    // Set this to an endpoint you control that returns JSON such as
-    // {"price": 123.45, "change": 1.2, "changePct": 0.98}.
-    // Leave it empty to show the static placeholder instead.
-    const QUOTE_URL = '';
+    // Yahoo Finance chart endpoint (unofficial, no API key). Yahoo may block
+    // direct browser requests or change this endpoint at any time.
+    const QUOTE_URL = 'https://query1.finance.yahoo.com/v8/finance/chart/VRT?range=1d&interval=1d';
     const SYMBOL = 'VRT';
 
     const priceEl = document.getElementById('vrtPrice');
@@ -308,16 +307,18 @@
     }
 
     async function loadQuote() {
-      if (!QUOTE_URL) {
-        setTicker(SYMBOL + ' (NYSE) Vertiv Holdings: live quote not configured   ');
-        return;
-      }
       try {
         const res = await fetch(QUOTE_URL);
         if (!res.ok) throw new Error('HTTP ' + res.status);
-        render(await res.json());
+        const data = await res.json();
+        const meta = data.chart.result[0].meta;
+        const price = meta.regularMarketPrice;
+        const prev = meta.chartPreviousClose ?? meta.previousClose;
+        const change = price - prev;
+        render({ price: price, change: change, changePct: (change / prev) * 100 });
       } catch (err) {
-        statusEl.textContent = 'Could not load quote: ' + err.message;
+        statusEl.textContent = 'Could not load quote from Yahoo Finance: ' + err.message;
+        setTicker(SYMBOL + ' (NYSE) Vertiv Holdings: quote unavailable   ');
       }
     }
 
