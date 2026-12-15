@@ -3,125 +3,28 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Home | Test Site</title>
+  <title>Flappy Bird | Test Site</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
   <header>
-    <h1>Welcome to Test Site</h1>
-    <p>A basic website hosted on GitHub Pages.</p>
+    <h1>Flappy Bird</h1>
+    <p>Click, tap, or press Space to flap. Avoid the pipes.</p>
   </header>
-
-  <nav>
-    <a href="index.html" aria-current="page">Home</a>
-    <a href="about.html">About</a>
-  </nav>
-
-  <div class="ticker" aria-label="Stock ticker">
-    <div class="ticker-track" id="tickerTrack">
-      <span id="tickerText">VRT (NYSE) Vertiv Holdings: loading…</span>
-    </div>
-  </div>
 
   <main>
     <section>
-      <h2>VRT Stock</h2>
-      <p class="game-help">Vertiv Holdings Co. (NYSE: VRT)</p>
-      <p class="stock-line">
-        <span id="vrtPrice">--</span>
-        <span id="vrtChange" class="stock-change"></span>
-      </p>
-      <p class="game-help" id="vrtStatus">Loading quote from Yahoo Finance…</p>
-    </section>
-
-    <section>
-      <h2>Stopwatch</h2>
-      <div class="stopwatch">
-        <div id="display" class="display">00:00.00</div>
-        <div class="controls">
-          <button id="startStop" type="button">Start</button>
-          <button id="reset" type="button">Reset</button>
-        </div>
-      </div>
-    </section>
-
-    <section>
-      <h2>Flappy Bird</h2>
-      <p class="game-help">Click, tap, or press Space to flap. Avoid the pipes.</p>
       <div class="game-wrap">
         <canvas id="game" width="320" height="480" tabindex="0"></canvas>
       </div>
       <p class="game-help">Score: <span id="score">0</span> &middot; Best: <span id="best">0</span></p>
-    </section>
-
-    <section>
-      <h2>Hello</h2>
-      <p>
-        This is the home page of a simple two-page site. Use the navigation
-        above to visit the About page.
-      </p>
-    </section>
-
-    <section>
-      <h2>Next steps</h2>
-      <ul>
-        <li>Change the title and text in <code>index.html</code></li>
-        <li>Adjust colours and fonts in <code>style.css</code></li>
-        <li>Add more pages and link them in the navigation</li>
-      </ul>
     </section>
   </main>
 
   <footer>
     <p>&copy; 2026 Test Site</p>
   </footer>
-
-  <script>
-    const display = document.getElementById('display');
-    const startStop = document.getElementById('startStop');
-    const resetBtn = document.getElementById('reset');
-
-    let elapsed = 0;      // milliseconds accumulated while stopped
-    let startTime = 0;    // timestamp when the current run started
-    let timerId = null;
-
-    function format(ms) {
-      const totalCentis = Math.floor(ms / 10);
-      const centis = totalCentis % 100;
-      const totalSeconds = Math.floor(totalCentis / 100);
-      const seconds = totalSeconds % 60;
-      const minutes = Math.floor(totalSeconds / 60);
-      const pad = (n) => String(n).padStart(2, '0');
-      return pad(minutes) + ':' + pad(seconds) + '.' + pad(centis);
-    }
-
-    function render() {
-      display.textContent = format(elapsed + (timerId ? Date.now() - startTime : 0));
-    }
-
-    startStop.addEventListener('click', function () {
-      if (timerId) {
-        elapsed += Date.now() - startTime;
-        clearInterval(timerId);
-        timerId = null;
-        startStop.textContent = 'Start';
-        render();
-      } else {
-        startTime = Date.now();
-        timerId = setInterval(render, 50);
-        startStop.textContent = 'Stop';
-      }
-    });
-
-    resetBtn.addEventListener('click', function () {
-      clearInterval(timerId);
-      timerId = null;
-      elapsed = 0;
-      startStop.textContent = 'Start';
-      render();
-    });
-  </script>
 
   <script>
     (function () {
@@ -139,7 +42,7 @@
       const PIPE_SPEED = 2.5;
       const PIPE_EVERY = 1500; // ms between pipes
 
-      let bird, pipes, score, best = 0, state, lastPipe, lastTime, frame;
+      let bird, pipes, score, best = 0, state, lastPipe, lastTime;
 
       function reset() {
         bird = { x: 70, y: H / 2, vy: 0, r: 12 };
@@ -277,53 +180,6 @@
       reset();
       requestAnimationFrame(loop);
     })();
-  </script>
-
-  <script>
-    // Yahoo Finance chart endpoint (unofficial, no API key). Yahoo may block
-    // direct browser requests or change this endpoint at any time.
-    const QUOTE_URL = 'https://query1.finance.yahoo.com/v8/finance/chart/VRT?range=1d&interval=1d';
-    const SYMBOL = 'VRT';
-
-    const priceEl = document.getElementById('vrtPrice');
-    const changeEl = document.getElementById('vrtChange');
-    const statusEl = document.getElementById('vrtStatus');
-    const tickerText = document.getElementById('tickerText');
-
-    function setTicker(text) {
-      tickerText.textContent = text;
-    }
-
-    function render(q) {
-      const price = Number(q.price).toFixed(2);
-      const change = Number(q.change || 0);
-      const pct = Number(q.changePct || 0);
-      const sign = change >= 0 ? '+' : '';
-      priceEl.textContent = '$' + price;
-      changeEl.textContent = sign + change.toFixed(2) + ' (' + sign + pct.toFixed(2) + '%)';
-      changeEl.className = 'stock-change ' + (change >= 0 ? 'up' : 'down');
-      statusEl.textContent = 'Updated ' + new Date().toLocaleTimeString();
-      setTicker(SYMBOL + ' (NYSE) $' + price + '   ' + sign + change.toFixed(2) + ' (' + sign + pct.toFixed(2) + '%)   ');
-    }
-
-    async function loadQuote() {
-      try {
-        const res = await fetch(QUOTE_URL);
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        const data = await res.json();
-        const meta = data.chart.result[0].meta;
-        const price = meta.regularMarketPrice;
-        const prev = meta.chartPreviousClose ?? meta.previousClose;
-        const change = price - prev;
-        render({ price: price, change: change, changePct: (change / prev) * 100 });
-      } catch (err) {
-        statusEl.textContent = 'Could not load quote from Yahoo Finance: ' + err.message;
-        setTicker(SYMBOL + ' (NYSE) Vertiv Holdings: quote unavailable   ');
-      }
-    }
-
-    loadQuote();
-    setInterval(loadQuote, 60000);
   </script>
 
 </body>
