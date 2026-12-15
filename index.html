@@ -20,6 +20,17 @@
 
   <main>
     <section>
+      <h2>Stopwatch</h2>
+      <div class="stopwatch">
+        <div id="display" class="display">00:00.00</div>
+        <div class="controls">
+          <button id="startStop" type="button">Start</button>
+          <button id="reset" type="button">Reset</button>
+        </div>
+      </div>
+    </section>
+
+    <section>
       <h2>Hello</h2>
       <p>
         This is the home page of a simple two-page site. Use the navigation
@@ -40,6 +51,52 @@
   <footer>
     <p>&copy; 2026 Test Site</p>
   </footer>
+
+  <script>
+    const display = document.getElementById('display');
+    const startStop = document.getElementById('startStop');
+    const resetBtn = document.getElementById('reset');
+
+    let elapsed = 0;      // milliseconds accumulated while stopped
+    let startTime = 0;    // timestamp when the current run started
+    let timerId = null;
+
+    function format(ms) {
+      const totalCentis = Math.floor(ms / 10);
+      const centis = totalCentis % 100;
+      const totalSeconds = Math.floor(totalCentis / 100);
+      const seconds = totalSeconds % 60;
+      const minutes = Math.floor(totalSeconds / 60);
+      const pad = (n) => String(n).padStart(2, '0');
+      return pad(minutes) + ':' + pad(seconds) + '.' + pad(centis);
+    }
+
+    function render() {
+      display.textContent = format(elapsed + (timerId ? Date.now() - startTime : 0));
+    }
+
+    startStop.addEventListener('click', function () {
+      if (timerId) {
+        elapsed += Date.now() - startTime;
+        clearInterval(timerId);
+        timerId = null;
+        startStop.textContent = 'Start';
+        render();
+      } else {
+        startTime = Date.now();
+        timerId = setInterval(render, 50);
+        startStop.textContent = 'Stop';
+      }
+    });
+
+    resetBtn.addEventListener('click', function () {
+      clearInterval(timerId);
+      timerId = null;
+      elapsed = 0;
+      startStop.textContent = 'Start';
+      render();
+    });
+  </script>
 
 </body>
 </html>
