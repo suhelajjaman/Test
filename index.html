@@ -18,7 +18,23 @@
     <a href="about.html">About</a>
   </nav>
 
+  <div class="ticker" aria-label="Stock ticker">
+    <div class="ticker-track" id="tickerTrack">
+      <span id="tickerText">VRT (NYSE) Vertiv Holdings: loading…</span>
+    </div>
+  </div>
+
   <main>
+    <section>
+      <h2>VRT Stock</h2>
+      <p class="game-help">Vertiv Holdings Co. (NYSE: VRT)</p>
+      <p class="stock-line">
+        <span id="vrtPrice">--</span>
+        <span id="vrtChange" class="stock-change"></span>
+      </p>
+      <p class="game-help" id="vrtStatus">Live quote not configured. See the QUOTE_URL setting in index.html.</p>
+    </section>
+
     <section>
       <h2>Stopwatch</h2>
       <div class="stopwatch">
@@ -261,6 +277,52 @@
       reset();
       requestAnimationFrame(loop);
     })();
+  </script>
+
+  <script>
+    // Set this to an endpoint you control that returns JSON such as
+    // {"price": 123.45, "change": 1.2, "changePct": 0.98}.
+    // Leave it empty to show the static placeholder instead.
+    const QUOTE_URL = '';
+    const SYMBOL = 'VRT';
+
+    const priceEl = document.getElementById('vrtPrice');
+    const changeEl = document.getElementById('vrtChange');
+    const statusEl = document.getElementById('vrtStatus');
+    const tickerText = document.getElementById('tickerText');
+
+    function setTicker(text) {
+      tickerText.textContent = text;
+    }
+
+    function render(q) {
+      const price = Number(q.price).toFixed(2);
+      const change = Number(q.change || 0);
+      const pct = Number(q.changePct || 0);
+      const sign = change >= 0 ? '+' : '';
+      priceEl.textContent = '$' + price;
+      changeEl.textContent = sign + change.toFixed(2) + ' (' + sign + pct.toFixed(2) + '%)';
+      changeEl.className = 'stock-change ' + (change >= 0 ? 'up' : 'down');
+      statusEl.textContent = 'Updated ' + new Date().toLocaleTimeString();
+      setTicker(SYMBOL + ' (NYSE) $' + price + '   ' + sign + change.toFixed(2) + ' (' + sign + pct.toFixed(2) + '%)   ');
+    }
+
+    async function loadQuote() {
+      if (!QUOTE_URL) {
+        setTicker(SYMBOL + ' (NYSE) Vertiv Holdings: live quote not configured   ');
+        return;
+      }
+      try {
+        const res = await fetch(QUOTE_URL);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        render(await res.json());
+      } catch (err) {
+        statusEl.textContent = 'Could not load quote: ' + err.message;
+      }
+    }
+
+    loadQuote();
+    setInterval(loadQuote, 60000);
   </script>
 
 </body>
