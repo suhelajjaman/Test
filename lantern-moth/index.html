@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Lantern Moth</title>
+<style>
+html,body{margin:0;height:100%;background:#0e1030;overflow:hidden}
+body{display:flex;align-items:center;justify-content:center}
+canvas{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Lantern Moth game. Tap or press space to flap."></canvas>
+<script>
+const W=360,H=640,FLOOR=590,GAP=165,PW=64,SPACING=210;
+const c=document.getElementById('c'),x=c.getContext('2d');
+function fit(){const s=Math.min(innerWidth/W,innerHeight/H),d=devicePixelRatio||1;
+  c.style.width=W*s+'px';c.style.height=H*s+'px';c.width=W*s*d;c.height=H*s*d;x.setTransform(s*d,0,0,s*d,0,0)}
+addEventListener('resize',fit);fit();
+let best=0;try{best=+localStorage.getItem('moth_best')||0}catch{}
+let state,y,v,pipes,score,t=0,deadAt=0;
+const stars=Array.from({length:60},(_,i)=>[(i*97)%W,(i*53)%420,i%3?1:2]);
+function reset(){state='ready';y=300;v=0;score=0;pipes=[]}
+function add(px){pipes.push({x:px,top:60+Math.random()*(FLOOR-GAP-120),done:false})}
+function flap(){
+  if(state==='over'){if(t-deadAt>0.5)reset();return}
+  if(state==='ready'){state='play';add(W+40)}
+  v=-390}
+function die(){state='over';deadAt=t;if(score>best){best=score;try{localStorage.setItem('moth_best',best)}catch{}}}
+addEventListener('keydown',e=>{if(e.code==='Space'||e.code==='ArrowUp'){e.preventDefault();if(!e.repeat)flap()}});
+c.addEventListener('pointerdown',e=>{e.preventDefault();flap()});
+function step(dt){
+  t+=dt;
+  if(state==='ready'){y=300+Math.sin(t*3)*8;return}
+  v=Math.min(v+1200*dt,600);y+=v*dt;
+  if(y<12){y=12;v=0}
+  if(y>FLOOR-12){y=FLOOR-12;if(state==='play')die();return}
+  if(state!=='play')return;
+  for(const p of pipes){
+    p.x-=150*dt;
+    if(!p.done&&p.x+PW<90){p.done=true;score++}
+    if(90+11>p.x&&90-11<p.x+PW&&(y-11<p.top||y+11>p.top+GAP))die()}
+  if(pipes[pipes.length-1].x<W+40-SPACING)add(pipes[pipes.length-1].x+SPACING);
+  if(pipes[0].x<-PW-10)pipes.shift()}
+function text(s,px,py,size,col='#fff'){x.font=`700 ${size}px system-ui,sans-serif`;x.textAlign='center';x.fillStyle=col;x.fillText(s,px,py)}
+function oval(px,py,rx,ry,a,col){x.fillStyle=col;x.beginPath();x.ellipse(px,py,rx,ry,a,0,7);x.fill()}
+function draw(){
+  const g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,'#0e1030');g.addColorStop(1,'#4a2f66');
+  x.fillStyle=g;x.fillRect(0,0,W,H);
+  x.fillStyle='#ffffff99';for(const s of stars)x.fillRect(s[0],s[1],s[2],s[2]);
+  for(const p of pipes)for(const [a,b] of [[0,p.top],[p.top+GAP,FLOOR-p.top-GAP]]){
+    x.fillStyle='#2f7d6d';x.fillRect(p.x,a,PW,b);
+    x.fillStyle='#3fa58c';x.fillRect(p.x+8,a,8,b);
+    x.fillStyle='#ffd873';x.fillRect(p.x-4,a?a:b-14,PW+8,14)}
+  x.fillStyle='#1b3b35';x.fillRect(0,FLOOR,W,H-FLOOR);
+  x.save();x.translate(90,y);x.rotate(Math.max(-0.4,Math.min(1,v/600)));
+  const w=Math.sin(t*(state==='over'?0:22))*0.5;
+  oval(-7,-8,13,8,-0.7+w,'#cbb8f0');oval(-7,8,10,6,0.7-w,'#a993dc');
+  oval(0,0,15,9,0,'#f3e6c4');oval(8,-3,3,3,0,'#1a1530');
+  x.strokeStyle='#f3e6c4';x.lineWidth=2;x.beginPath();x.moveTo(11,-6);x.quadraticCurveTo(16,-18,22,-15);x.stroke();
+  x.restore();
+  if(state!=='ready')text(score,W/2,80,52);
+  if(state==='ready'){text('Lantern Moth',W/2,170,40,'#ffd873');text('Tap or press Space to flap',W/2,390,18)}
+  if(state==='over'){text('Game over',W/2,230,40,'#ffd873');text('Best: '+best,W/2,270,22);text('Tap to try again',W/2,390,18)}}
+let last=performance.now(),acc=0;
+function loop(now){acc+=Math.min((now-last)/1000,0.1);last=now;while(acc>=1/120){step(1/120);acc-=1/120}draw();requestAnimationFrame(loop)}
+reset();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
