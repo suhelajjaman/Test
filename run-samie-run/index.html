@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Run Samie Run</title>
+<meta name="claude:search" content="Run Samie Run is a 3D endless runner game. Samie sprints down a sunny terraced street with a cross goose behind, switching between three lanes, jumping crates, sliding under banners and dodging vans while collecting samosas. Swipe or use the arrow keys. Similar in genre to three-lane mobile runners.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@700;800&display=swap">
+<style>
+:root{--ink:#2a1e4a;--sun:#ffd02e;--red:#e8383d;--milk:#fff}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#59c3e6;color:var(--ink);font:800 17px/1.4 Nunito,system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;overscroll-behavior:none}
+[hidden]{display:none!important}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:4px solid var(--ink);outline-offset:3px}
+#hud{position:fixed;inset:14px 14px auto;display:flex;align-items:flex-start;gap:10px;pointer-events:none}
+#hud button{pointer-events:auto;width:46px;height:46px;border-radius:14px;background:var(--milk);display:grid;place-items:center}
+#hud svg{width:24px;height:24px}
+#nums{margin-right:auto;color:#fff;font:400 40px/1 "Lilita One",Impact,sans-serif;-webkit-text-stroke:7px var(--ink);paint-order:stroke fill}
+#nums div+div{font-size:24px;margin-top:6px;color:var(--sun)}
+#pow{position:fixed;left:14px;top:112px;display:grid;gap:6px}
+#pow div{background:var(--milk);border-radius:10px;padding:4px 10px;font-size:15px;width:120px}
+#pow i{display:block;height:5px;border-radius:3px;background:var(--red);transform-origin:0 0}
+#msg{position:fixed;left:0;right:0;top:27%;text-align:center;color:#fff;font:400 34px/1 "Lilita One",Impact,sans-serif;-webkit-text-stroke:7px var(--ink);paint-order:stroke fill;opacity:0;transition:opacity .2s;pointer-events:none}
+.panel{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;text-align:center;padding:9vh 20px 6vh;gap:12px}
+.panel h1,.panel h2{margin:0;color:#fff;font:400 clamp(52px,16vw,104px)/.88 "Lilita One",Impact,sans-serif;-webkit-text-stroke:12px var(--ink);paint-order:stroke fill;transform:rotate(-3deg)}
+.panel h1 b{font-weight:400;color:var(--sun)}
+.panel h2{font-size:clamp(40px,11vw,64px)}
+.foot{margin-top:auto;display:grid;gap:12px;justify-items:center;width:min(380px,100%)}
+.foot p{margin:0;background:var(--milk);border-radius:16px;padding:10px 16px}
+.go{background:var(--red);color:#fff;font:400 30px/1 "Lilita One",Impact,sans-serif;padding:18px 44px;border-radius:20px;box-shadow:0 6px 0 #96181f}
+.go:active{transform:translateY(5px);box-shadow:0 1px 0 #96181f}
+#res{background:var(--milk);border-radius:20px;padding:16px 26px;font-size:18px}
+#res strong{display:block;font:400 60px/1 "Lilita One",Impact,sans-serif}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Game view"></canvas>
+<div id="hud" hidden>
+  <div id="nums"><div id="score">0</div><div id="sam">0 samosas</div></div>
+  <button id="bSnd" aria-label="Sound on or off"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path fill="currentColor" d="M4 9v6h4l5 4V5L8 9z"/><path id="sndOn" d="M17 9q2 3 0 6"/><path id="sndOff" d="M17 9l5 6m0-6l-5 6" hidden/></svg></button>
+  <button id="bPause" aria-label="Pause"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
+</div>
+<div id="pow"></div>
+<div id="msg" role="status"></div>
+<section class="panel" id="menu">
+  <h1>Run <b>Samie</b> Run</h1>
+  <div class="foot">
+    <p>Swipe left or right to change lane, up to jump, down to slide. On a keyboard, use the arrow keys.</p>
+    <button class="go" id="bGo">Loading</button>
+  </div>
+</section>
+<section class="panel" id="paused" hidden><h2>Paused</h2><div class="foot"><button class="go" id="bRes">Keep running</button></div></section>
+<section class="panel" id="over" hidden><h2>Honk!</h2><div id="res"></div><div class="foot"><button class="go" id="bAgain">Run again</button></div></section>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+if(!window.THREE){$('bGo').textContent='Reload';$('bGo').onclick=()=>location.reload();throw new Error('three.js did not load')}
+
+/* ---------- settings you can play with ---------- */
+const LANE=2.4, START=13, TOP=29, JUMP=11.2, GRAV=31, SLIDE=.65;
+
+/* ---------- renderer, sky, light ---------- */
+const R=new THREE.WebGLRenderer({canvas:$('c'),antialias:true,powerPreference:'high-performance'});
+R.shadowMap.enabled=true;
+const scene=new THREE.Scene(), cam=new THREE.PerspectiveCamera(60,1,.1,220);
+scene.fog=new THREE.Fog('#ffe2b4',55,125);
+{ // painted sky
+  const k=document.createElement('canvas');k.width=k.height=512;const g=k.getContext('2d'),s=g.createLinearGradient(0,0,0,512);
+  s.addColorStop(0,'#2fa9dc');s.addColorStop(.42,'#a5e0e4');s.addColorStop(.62,'#ffe2b4');s.addColorStop(1,'#ffe2b4');
+  g.fillStyle=s;g.fillRect(0,0,512,512);g.fillStyle='#ffffffcc';
+  for(const [x,y,r] of [[90,120,20],[118,110,28],[150,122,18],[350,70,18],[378,60,26],[408,72,20],[300,190,12],[320,184,17],[342,191,11]]){g.beginPath();g.ellipse(x,y,r*1.4,r*.7,0,0,7);g.fill()}
+  scene.background=new THREE.CanvasTexture(k);scene.background.colorSpace=THREE.SRGBColorSpace;
+}
+scene.add(new THREE.HemisphereLight('#dff4ff','#b98a86',2));
+const sun=new THREE.DirectionalLight('#fff0cf',2.6);sun.position.set(9,18,8);sun.target.position.set(0,0,-10);
+sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-14,right:14,top:26,bottom:-20,near:1,far:60});sun.shadow.bias=-.002;
+scene.add(sun,sun.target);
+
+/* every object shares one material; the shader curves the street away from you */
+const bend={value:0}, mat=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
+mat.onBeforeCompile=s=>{s.uniforms.uB=bend;s.vertexShader='uniform float uB;\n'+s.vertexShader.replace('#include <project_vertex>',
+ '#include <project_vertex>\nfloat bd=max(0.,-mvPosition.z-9.);mvPosition.y-=bd*bd*.0011;mvPosition.x+=bd*bd*uB;gl_Position=projectionMatrix*mvPosition;')};
+
+/* ---------- little model kit: a list of coloured shapes becomes one mesh ---------- */
+const SH={b:new THREE.BoxGeometry(1,1,1),s:new THREE.SphereGeometry(.5,12,9),c:new THREE.CylinderGeometry(.5,.5,1,12),k:new THREE.ConeGeometry(.5,1,10),t:new THREE.ConeGeometry(.5,1,4)};
+function model(parts){ // [shape, colour, x,y,z, width,height,depth, rotX,rotY,rotZ]
+  const P=[],N=[],C=[],m=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),V=(a,b,c)=>new THREE.Vector3(a,b,c);
+  for(const [s,c,x,y,z,w,h,d,a=0,b=0,r=0] of parts){
+    const g=SH[s].toNonIndexed();m.compose(V(x,y,z),q.setFromEuler(e.set(a,b,r)),V(w,h,d));g.applyMatrix4(m);
+    const col=new THREE.Color(c),p=g.attributes.position.array,n=g.attributes.normal.array;
+    for(let i=0;i<p.length;i++){P.push(p[i]);N.push(n[i])}
+    for(let i=0;i<p.length/3;i++)C.push(col.r,col.g,col.b)}
+  const g=new THREE.BufferGeometry();
+  for(const [k,a] of [['position',P],['normal',N],['color',C]])g.setAttribute(k,new THREE.Float32BufferAttribute(a,3));
+  return g}
+function mesh(g,cast=true,rec=false){const o=new THREE.Mesh(g,mat);o.castShadow=cast;o.receiveShadow=rec;o.frustumCulled=false;return o}
+const pick=a=>a[Math.random()*a.length|0], rnd=(a,b)=>a+Math.random()*(b-a);
+
+/* ---------- the street ---------- */
+const TILE=12, COUNT=13, tiles=[];
+const roadG=(()=>{const a=[['b','#6d6a86',0,-.1,0,7.6,.2,TILE],['b','#d9c3b4',-5.9,0,0,4.2,.3,TILE],['b','#d9c3b4',5.9,0,0,4.2,.3,TILE],['b','#f3e4d2',-3.85,.03,0,.25,.32,TILE],['b','#f3e4d2',3.85,.03,0,.25,.32,TILE]];
+  for(const x of [-1.2,1.2])for(let z=-4.5;z<6;z+=3)a.push(['b','#f7efe0',x,.006,z,.12,.02,1.4]);
+  for(let z=-5;z<6;z+=2)for(const x of [-5.9,5.9])a.push(['b','#bfa79c',x,.155,z,4,.01,.06]);return model(a)})();
+const WALL=['#c8503f','#e9a13b','#4fb3a5','#e77c8e','#5b78c9','#f1ead9'], DOOR=['#2a1e4a','#e8383d','#1f7a6d','#ffd02e'];
+function houses(side){ // two terraced houses, front facing the road
+  const a=[],f=-side;let last;
+  for(const z of [-3,3]){let w;do w=pick(WALL);while(w===last);last=w;const h=rnd(5.6,7.4),X=side*2,d=pick(DOOR);
+    a.push(['b',w,X,h/2,z,4,h,5.96]);
+    a.push(['b','#4a3f63',X,h+.75,z,3.4,.3,6,0,0,.75*side*-1+0],['b','#fff5e4',X+f*2.05,h,z,.25,.3,6]);
+    a.push(['b','#b5493b',X,h+1.3,z+2,1,1.9,.9],['c','#e7a06a',X,h+2.4,z+2,.35,.5,.35]);
+    a.push(['b','#fff5e4',X+f*2.03,1.2,z-1.6,.12,2.6,1.5],['b',d,X+f*2.08,1.1,z-1.6,.12,2.2,1.15],['s','#ffd02e',X+f*2.17,1.1,z-1.2,.13,.13,.13]);
+    for(const [y,zz] of [[1.6,1.2],[4.1,1.4],[4.1,-1.5]])a.push(['b','#fff5e4',X+f*2.03,y,z+zz,.12,1.7,1.7],['b','#8fd6ec',X+f*2.08,y,z+zz,.12,1.4,1.4],['b','#fff5e4',X+f*2.12,y,z+zz,.1,1.4,.09],['b','#d9c3b4',X+f*2.15,y-.92,z+zz,.4,.15,1.9]);
+    if(Math.random()<.6)for(let i=0;i<4;i++)a.push(['s',pick(['#e8383d','#ff8fb0','#ffd02e']),X+f*2.2,3.42,z+.8+i*.4,.34,.34,.34],['s','#3d9a52',X+f*2.2,3.27,z+.8+i*.4,.4,.25,.4])}
+  return model(a)}
+const HL=[0,1,2,3,4].map(()=>houses(-1)),HR=[0,1,2,3,4].map(()=>houses(1));
+const lampG=model([['c','#2a1e4a',0,2.1,0,.14,4.2,.14],['c','#2a1e4a',0,.25,0,.36,.5,.36],['s','#fff2b0',0,4.4,0,.5,.6,.5],['k','#2a1e4a',0,4.8,0,.7,.35,.7]]);
+const treeG=model([['c','#7b4a35',0,1,0,.28,2,.28],['s','#3fa35a',0,2.9,0,2,2.1,2],['s','#59bf62',.4,3.5,.3,1.4,1.3,1.4],['s','#338f52',-.5,2.6,.4,1.2,1.1,1.2]]);
+function stall(c){const a=[['b','#8c5a3c',0,.55,0,1.3,1,2.6],['c','#8c5a3c',.5,1.3,1.2,.1,2.6,.1],['c','#8c5a3c',.5,1.3,-1.2,.1,2.6,.1],['c','#8c5a3c',-.5,1.2,1.2,.1,2.4,.1],['c','#8c5a3c',-.5,1.2,-1.2,.1,2.4,.1]];
+  for(let i=0;i<6;i++)a.push(['b',i%2?'#fff':c,0,2.6,-1.25+i*.5,1.9,.1,.5,0,0,.18]);
+  for(let i=0;i<10;i++)a.push(['s',pick(['#e8383d','#ff9d2e','#7cc142']),-.35+(i%2)*.6,1.15,-1+(i>>1)*.5,.36,.36,.36]);return model(a)}
+const stallG=['#e8383d','#1f7a6d','#5b78c9'].map(stall);
+const buntG=(()=>{const a=[],n=15;for(let i=0;i<n;i++){const u=i/(n-1)*2-1,x=u*7.9,y=6.1+u*u*1.5;a.push(['b','#fff',x,y+.25,0,1.15,.04,.04,0,0,u*.36],['t',pick(['#e8383d','#ffd02e','#1f7a6d','#e77c8e','#5b78c9']),x,y-.05,0,.8,.6,.06,Math.PI,0,0])}return model(a)})();
+function dress(t){ // new scenery each time a tile is recycled
+  t.l.geometry=pick(HL);t.r.geometry=pick(HR);
+  t.props.forEach((p,i)=>{const s=i<2?-1:1;p.geometry=pick([lampG,treeG,treeG,lampG,...stallG]);p.position.set(s*(stallG.includes(p.geometry)?5.9:5),.15,i%2?3:-3);p.rotation.y=s<0?Math.PI:0});
+  t.bunt.visible=Math.random()<.3}
+for(let i=0;i<COUNT;i++){const g=new THREE.Group(),t={g,l:mesh(HL[0]),r:mesh(HR[0]),props:[0,1,2,3].map(()=>mesh(lampG)),bunt:mesh(buntG)};
+  t.l.position.x=-7.9;t.r.position.x=7.9;t.l.position.y=t.r.position.y=.1;g.add(mesh(roadG,false,true),t.l,t.r,...t.props,t.bunt);dress(t);g.position.z=TILE-i*TILE;scene.add(g);tiles.push(t)}
+
+/* ---------- obstacles and pickups ---------- */
+const crateG=model([['b','#c98a4b',-.5,.4,0,.95,.8,.9],['b','#b87637',.5,.4,0,.95,.8,.9],['b','#8c5a3c',-.5,.4,.46,1,.14,.05],['b','#8c5a3c',.5,.4,.46,1,.14,.05],...[0,1,2,3,4,5].map(i=>['s',['#ff9d2e','#e8383d','#7cc142'][i%3],-.78+i*.31,.86,.12*(i%2?1:-1),.36,.34,.36])]);
+const signG=model([['c','#fff',-1.05,1.3,0,.13,2.6,.13],['c','#fff',1.05,1.3,0,.13,2.6,.13],['b','#e8383d',0,1.95,0,2.1,1.2,.12],['b','#fff',0,2.38,.07,2.1,.1,.02],['b','#fff',0,1.52,.07,2.1,.1,.02],['b','#ffd02e',0,2,.08,.3,.42,.03],['k','#ffd02e',0,1.74,.08,.72,.34,.04,Math.PI]]);
+function van(body,strip,float){const L=float?4:4.6,a=[['b',body,0,1.45,-.4,2,1.9,L-.8],['b',body,0,1.05,L/2-.4,1.96,1.1,.8],['b','#8fd6ec',0,1.95,L/2-.72,1.7,.75,.16,-.25],['b',strip,0,1.05,-.1,2.05,.35,L-.4],['b','#3a3352',0,.45,0,1.9,.25,L-.1],['b','#fff',0,.62,L/2+.02,.7,.24,.05]];
+  for(const x of [-.9,.9])for(const z of [-L/2+.9,L/2-.8])a.push(['c','#2a1e4a',x,.4,z,.8,.24,.8,0,0,Math.PI/2],['c','#e6e0ee',x*1.03,.4,z,.36,.25,.36,0,0,Math.PI/2]);
+  for(const x of [-.7,.7])a.push(['s','#fff6c2',x,1,L/2,.34,.34,.14],['b','#e8383d',x,.62,L/2+.02,.25,.14,.05]);
+  if(float)a.push(['s','#fff',0,2.75,-.2,1,.9,1],['k','#e8a75a',0,2.25,-.2,.9,-1,.9],['s','#e8383d',0,3.2,-.2,.24,.24,.24]);
+  else a.push(['b','#8c5a3c',0,2.5,-.5,1.5,.12,2.8],['b','#c98a4b',.2,2.72,-.6,.8,.4,1]);
+  return model(a)}
+const vanG=[van('#f7f3ea','#1f7a6d'),van('#5b78c9','#ffd02e'),van('#e77c8e','#fff')], iceG=van('#ffe9f1','#e8383d',true);
+const samG=model([['t','#e39a35',0,0,0,.75,.62,.42],['t','#f4bd5c',0,-.03,.07,.6,.48,.36],['b','#c97b23',0,-.31,0,.56,.07,.34]]);
+const magG=model([['c','#e8383d',-.28,.05,0,.22,.6,.22],['c','#e8383d',.28,.05,0,.22,.6,.22],['b','#e8383d',0,.38,0,.78,.24,.22],['c','#fff',-.28,-.32,0,.23,.2,.23],['c','#fff',.28,-.32,0,.23,.2,.23]]);
+const umbG=model([['s','#5b78c9',0,.15,0,1.1,.75,1.1],['s','#ffd02e',0,.2,0,.7,.78,1.13],['c','#8c5a3c',0,-.3,0,.08,.9,.08]]);
+
+/* ---------- Samie and the goose ---------- */
+function part(parent,parts,x=0,y=0,z=0){const m=mesh(model(parts));m.position.set(x,y,z);parent.add(m);return m}
+const samie=new THREE.Group(), S={};
+S.body=new THREE.Group();S.body.position.y=.78;samie.add(S.body);
+part(S.body,[['b','#ffd02e',0,.3,0,.56,.62,.34],['c','#f2b913',0,.62,.02,.42,.14,.4],['b','#2fa79a',0,.34,.26,.42,.46,.22],['b','#1f7a6d',0,.24,.39,.3,.2,.07],['b','#e8383d',0,.52,.38,.3,.05,.03]]);
+S.head=part(S.body,[['s','#b9764c',0,.2,0,.46,.5,.46],['s','#23160f',0,.29,.05,.52,.42,.5],['s','#23160f',.1,.47,-.02,.26,.2,.26],['s','#23160f',-.1,.46,.04,.24,.2,.24],['s','#b9764c',-.24,.18,0,.1,.14,.1],['s','#b9764c',.24,.18,0,.1,.14,.1]],0,.68,0);
+const arm=x=>part(S.body,[['b','#ffd02e',0,-.2,0,.17,.46,.18],['s','#b9764c',0,-.46,0,.17,.17,.17]],x,.54,0);
+const leg=x=>part(samie,[['b','#33408a',0,-.3,0,.21,.62,.23],['b','#e8383d',0,-.68,-.05,.23,.17,.38],['b','#fff',0,-.75,-.05,.24,.06,.4]],x,.79,0);
+S.aL=arm(-.37);S.aR=arm(.37);S.lL=leg(-.15);S.lR=leg(.15);
+S.umb=mesh(umbG);S.umb.scale.setScalar(.85);S.umb.position.y=2.2;samie.add(S.umb);
+samie.scale.setScalar(1.12);scene.add(samie);
+const goose=new THREE.Group(),Gz={};
+part(goose,[['s','#fff',0,.75,0,.72,.66,1.15],['k','#fff',0,.88,.62,.4,.5,.3,1.2],['c','#fff',0,1.25,-.48,.2,.95,.2,-.12],['s','#fff',0,1.75,-.55,.34,.32,.4],['k','#ff8a1f',0,1.72,-.85,.2,.4,.16,-1.57],['s','#2a1e4a',-.15,1.8,-.63,.07,.09,.09],['s','#2a1e4a',.15,1.8,-.63,.07,.09,.09]]);
+Gz.wL=part(goose,[['s','#e9eef5',-.42,0,.1,.95,.12,.6]],-.28,.92,0);Gz.wR=part(goose,[['s','#e9eef5',.42,0,.1,.95,.12,.6]],.28,.92,0);
+const gl=x=>part(goose,[['c','#ff8a1f',0,-.2,0,.08,.42,.08],['b','#ff8a1f',0,-.41,-.1,.24,.05,.32]],x,.46,0);Gz.lL=gl(-.17);Gz.lR=gl(.17);
+goose.scale.setScalar(1.05);scene.add(goose);
+
+/* ---------- sound ---------- */
+let AC,muted=false,noteT=0,noteI=0;try{muted=localStorage.getItem('samie_mute')==='1'}catch{}
+function audio(){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();AC.resume()}catch{}}
+function tone(f,d=.1,type='square',v=.05,to=f,at=0){if(!AC||muted)return;const t=AC.currentTime+at,o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(to,t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(AC.destination);o.start(t);o.stop(t+d)}
+const honk=()=>{tone(330,.16,'sawtooth',.09,240);tone(360,.22,'sawtooth',.09,220,.19)};
+const TUNE=[0,4,7,9,7,4,2,4, 0,4,7,12,9,7,4,2, 5,9,12,9,5,4,2,0, 7,11,14,11,7,4,2,-1];
+function music(dt){noteT-=dt;if(noteT>0)return;noteT=.17;const n=TUNE[noteI%32];tone(392*2**(n/12),.13,'triangle',.045);if(noteI%4===0)tone([98,98,130.8,146.8][(noteI>>3)%4],.22,'triangle',.09);noteI++}
+function showMute(){$('sndOn').toggleAttribute('hidden',muted);$('sndOff').toggleAttribute('hidden',!muted)}showMute();
+
+/* ---------- game state ---------- */
+let G,mode='menu',best=0,clock=0;try{best=+localStorage.getItem('samie_best')||0}catch{}
+const things=[];
+function clearThings(){for(const o of things)scene.remove(o.m);things.length=0}
+function reset(){clearThings();G={dist:0,speed:START,lane:1,from:1,x:0,y:0,vy:0,slide:0,want:0,score:0,sam:0,mag:0,umb:false,safe:0,stum:0,goose:3.2,next:34,rows:[],keep:[0,0,0],over:0,n:0,mile:500,curve:0};samie.rotation.set(0,0,0)}
+function put(g,kind,lane,at,extra){const m=mesh(g);m.position.x=(lane-1)*LANE;scene.add(m);const o={m,kind,lane,at,y:0,k:1,...extra};things.push(o);place(o);return o}
+function place(o){o.z=(G.dist-o.at)*o.k;o.m.position.z=o.z;o.m.position.y=o.y}
+/* One row of obstacles. At least one lane can always be passed. */
+function row(){
+  const at=G.next,hard=Math.min(1,G.dist/1800),t=[0,0,0];G.n++;
+  for(let l=0;l<3;l++){if(G.keep[l]>0){G.keep[l]--;continue}const r=Math.random();t[l]=r<.3-hard*.18?0:r<.52?1:r<.72?2:3}
+  if(t.every(v=>v===3))t[Math.random()*3|0]=pick([0,1,2]);
+  if(G.n<3)for(let l=0;l<3;l++)if(t[l]===3)t[l]=l===1?1:0;
+  // sometimes one vehicle drives towards you; its lane is kept clear behind it
+  const vans=[0,1,2].filter(l=>t[l]===3);
+  if(vans.length&&G.dist>250&&Math.random()<.35&&!G.keep.some(v=>v>0)){const l=pick(vans);t[l]=4;G.keep[l]=3}
+  t.forEach((v,l)=>{if(v===1)put(crateG,'low',l,at,{h:.45});if(v===2)put(signG,'high',l,at,{h:.12});if(v===3)put(pick(vanG),'van',l,at+2,{h:2.2});if(v===4)put(iceG,'van',l,at+2,{h:1.9,k:1.35})});
+  G.rows.push({at,t});
+  const gap=Math.max(17,G.speed*1.12),ok=[0,1,2].filter(l=>t[l]<3),l=pick(ok);
+  if(Math.random()<.75)for(let i=-3;i<=3;i++){const a=at+i*1.5,y=t[l]===1?.7+Math.max(0,1.75-i*i*.19):t[l]===2?.5:.8;put(samG,'sam',l,a,{y})}
+  if(G.n%8===0){const mag=Math.random()<.5;put(mag?magG:umbG,mag?'mag':'umb',pick(ok),at+gap/2,{y:1.1})}
+  G.next+=gap+rnd(0,5)}
+
+let msgT=0;function say(t){$('msg').textContent=t;$('msg').style.opacity=1;msgT=1.3}
+function move(a){
+  if(mode!=='play')return;
+  if(a==='left'||a==='right'){const l=G.lane+(a==='left'?-1:1);if(l<0||l>2)return;G.from=G.lane;G.lane=l;tone(500,.07,'sine',.05,700)}
+  if(a==='up'){if(G.y<=0){G.vy=JUMP;G.slide=0;G.y=.01;tone(300,.18,'sine',.08,620)}else G.want=.16}
+  if(a==='down'){G.slide=SLIDE;if(G.y>0)G.vy=-17;tone(420,.2,'sine',.06,180)}}
+function crash(o){
+  if(G.safe>0)return;
+  if(G.umb){G.umb=false;G.safe=1.6;say('Brolly saved you!');tone(700,.25,'sine',.1,200);return}
+  mode='caught';G.over=0;tone(160,.3,'square',.1,50);setTimeout(honk,350)}
+function stumble(){
+  if(G.safe>0)return;G.lane=G.from;tone(200,.15,'square',.08,90);
+  if(G.stum>0)return crash();G.stum=5;G.safe=.35;say('Careful!');honk()}
+
+function step(dt){ // game rules, no drawing
+  clock+=dt;
+  if(mode==='caught'){G.over+=dt;G.y=Math.max(0,G.y-6*dt);G.goose+=(.95-G.goose)*Math.min(1,dt*5);if(G.over>1.3)finish();return}
+  if(mode!=='play')return;
+  G.speed=START+(TOP-START)*(1-Math.exp(-G.dist/1500));const d=G.speed*dt;G.dist+=d;G.score+=d;
+  for(const k of ['slide','mag','safe','stum','want'])G[k]=Math.max(0,G[k]-dt);
+  const tx=(G.lane-1)*LANE,mv=17*dt;G.x+=Math.max(-mv,Math.min(mv,tx-G.x));
+  if(G.y>0||G.vy>0){G.vy-=GRAV*dt;G.y+=G.vy*dt;if(G.y<=0){G.y=0;G.vy=0;if(G.want>0)move('up')}}
+  G.goose+=((G.stum>0?1.7:G.dist<45?2.6:7)-G.goose)*Math.min(1,dt*2);
+  while(G.next<G.dist+125)row();
+  while(G.rows.length&&G.rows[0].at<G.dist-6)G.rows.shift();
+  for(let i=things.length-1;i>=0;i--){const o=things[i];
+    if(o.pull){o.z+=(0-o.z)*Math.min(1,dt*16);o.m.position.x+=(G.x-o.m.position.x)*Math.min(1,dt*16);o.m.position.z=o.z}else place(o);
+    if(o.z>10){scene.remove(o.m);things.splice(i,1);continue}
+    const pick_=o.kind==='sam'||o.kind==='mag'||o.kind==='umb';
+    if(pick_){o.m.rotation.y=clock*3+o.at;
+      if(o.kind==='sam'&&G.mag>0&&o.z>-13&&o.z<1)o.pull=true;
+      if(Math.abs(o.z)<.9&&Math.abs(o.m.position.x-G.x)<1&&(o.pull||Math.abs(o.y-(G.y+.8))<1.15)){
+        if(o.kind==='sam'){G.sam++;G.score+=5;tone(880+(G.sam%6)*70,.09,'sine',.06,1320+(G.sam%6)*70)}
+        else{tone(520,.12,'triangle',.1,780);tone(780,.2,'triangle',.1,1170,.12);if(o.kind==='mag'){G.mag=8;say('Samosa magnet!')}else{G.umb=true;say('Brolly up!')}}
+        scene.remove(o.m);things.splice(i,1)}
+      continue}
+    if(Math.abs(o.z)>o.h+.25||Math.abs(o.m.position.x-G.x)>1.12)continue;
+    if(o.kind==='low'&&G.y>.62)continue;
+    if(o.kind==='high'&&G.slide>0&&G.y<.35)continue;
+    if(o.kind==='van'&&o.z+o.h>.9&&G.lane!==G.from&&Math.abs(tx-G.x)>.05)stumble();else crash(o);
+    if(mode!=='play')return}
+  if(G.dist>G.mile){say(G.mile+' metres!');G.mile+=500}
+  music(dt)}
+
+function finish(){
+  mode='over';const s=Math.floor(G.score),rec=s>best;if(rec){best=s;try{localStorage.setItem('samie_best',best)}catch{}}
+  $('res').innerHTML=`<strong>${s}</strong>${rec?'New best score':'Best: '+best}<br>${Math.floor(G.dist)} metres, ${G.sam} samosas`;
+  $('over').hidden=false;$('hud').hidden=true;$('pow').textContent=''}
+function play(){audio();reset();msgT=0;$('msg').style.opacity=0;mode='play';noteI=0;for(const i of ['menu','over','paused'])$(i).hidden=true;$('hud').hidden=false;document.activeElement?.blur();honk()}
+function pause(on){if(on&&mode==='play'){mode='pause';$('paused').hidden=false}else if(!on&&mode==='pause'){mode='play';$('paused').hidden=true;document.activeElement?.blur()}}
+
+/* ---------- drawing ---------- */
+let scroll=0,hudT=0;
+function pose(dt){
+  const running=mode==='play'||mode==='menu',sp=mode==='menu'?9:G.speed,ph=clock*(9+sp*.28);
+  if(mode==='menu')scroll+=sp*dt;else scroll=G.dist;
+  for(const t of tiles){let z=t.base+scroll;while(z>TILE*1.5){t.base-=TILE*COUNT;z-=TILE*COUNT;dress(t)}while(z<-TILE*(COUNT-1.5)){t.base+=TILE*COUNT;z+=TILE*COUNT}t.g.position.z=z}
+  bend.value=Math.sin(scroll/170)*.0011;
+  samie.position.set(G.x,G.y,0);
+  const air=G.y>0,sl=G.slide>0&&!air,sw=air?.5:Math.sin(ph)*1.05;
+  if(mode==='caught'||mode==='over'){samie.rotation.x+=(-1.45-samie.rotation.x)*Math.min(1,dt*9);S.lL.rotation.x=.2;S.lR.rotation.x=-.3;S.aL.rotation.x=S.aR.rotation.x=2.8}
+  else if(running){samie.rotation.x=sl?1.15:0;samie.position.y+=sl?.25:Math.abs(Math.cos(ph))*.09*(air?0:1);samie.rotation.y=(G.x-(G.lane-1)*LANE)*.25;samie.rotation.z=((G.lane-1)*LANE-G.x)*-.09;
+    S.body.rotation.x=sl?.3:-.13;S.lL.rotation.x=sl?1:sw;S.lR.rotation.x=sl?.6:-sw;S.aL.rotation.x=air?2.6:-sw;S.aR.rotation.x=air?2.6:sw;S.aL.rotation.z=air?-.5:-.12;S.aR.rotation.z=air?.5:.12;S.head.rotation.x=sl?-.6:0}
+  samie.visible=!(G.safe>0&&mode==='play'&&Math.sin(clock*40)>.3);S.umb.visible=G.umb;
+  const gz=mode==='menu'?1.9:G.goose;goose.position.set(goose.position.x+((mode==='menu'?1.3:G.x+(mode==='play'?.55:.8))-goose.position.x)*Math.min(1,dt*7),Math.abs(Math.sin(ph))*.12,gz);
+  goose.visible=gz<6.2;const fl=Math.sin(clock*22)*.6;Gz.wL.rotation.z=-.25-fl;Gz.wR.rotation.z=.25+fl;Gz.lL.rotation.x=sw;Gz.lR.rotation.x=-sw;
+  const p=cam.aspect<1;
+  if(mode==='menu'){cam.position.set(-2.7,2.1,-5.4);cam.lookAt(.35,p?1.9:1.25,.4)}
+  else{cam.position.set(G.x*.72,(p?4.7:4.2)+G.y*.25,p?7.4:6.6);cam.lookAt(G.x*.8,1.5+G.y*.2,-5)}
+  if((hudT-=dt)<0&&mode!=='menu'){hudT=.08;$('score').textContent=Math.floor(G.score);$('sam').textContent=G.sam+(G.sam===1?' samosa':' samosas');
+    if(mode==='play')$('pow').innerHTML=(G.mag>0?`<div>Magnet<i style="transform:scaleX(${G.mag/8})"></i></div>`:'')+(G.umb?'<div>Brolly ready</div>':'')}
+  if(msgT>0&&(msgT-=dt)<=0)$('msg').style.opacity=0}
+function size(){const w=innerWidth,h=innerHeight;R.setPixelRatio(Math.min(devicePixelRatio||1,2));R.setSize(w,h,false);cam.aspect=w/h;cam.fov=w<h?68:56;cam.updateProjectionMatrix()}
+addEventListener('resize',size);size();
+tiles.forEach((t,i)=>t.base=TILE-i*TILE);reset();
+let last=performance.now(),acc=0;
+function frame(now){const dt=Math.min(.1,(now-last)/1000);last=now;
+  if(mode!=='pause'){acc+=dt;while(acc>=1/120){step(1/120);acc-=1/120}pose(dt)}
+  R.render(scene,cam);if(!window.__stop)requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+
+/* ---------- controls ---------- */
+const KEY={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'up',KeyW:'up',Space:'up',ArrowDown:'down',KeyS:'down'};
+addEventListener('keydown',e=>{
+  if(e.target.tagName==='BUTTON'&&(e.code==='Space'||e.code==='Enter'))return;
+  if(KEY[e.code])e.preventDefault();if(e.repeat)return;
+  if((e.code==='Space'||e.code==='Enter')&&(mode==='menu'||mode==='over'))return play();
+  if(e.code==='KeyP'||e.code==='Escape')return pause(mode==='play');
+  if(e.code==='KeyM')return $('bSnd').click();
+  if(KEY[e.code])move(KEY[e.code])});
+let sx,sy,pid=null;
+addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;pid=e.pointerId;sx=e.clientX;sy=e.clientY});
+addEventListener('pointermove',e=>{if(e.pointerId!==pid)return;const x=e.clientX-sx,y=e.clientY-sy;if(Math.max(Math.abs(x),Math.abs(y))<26)return;
+  move(Math.abs(x)>Math.abs(y)?(x<0?'left':'right'):(y<0?'up':'down'));pid=null});
+for(const n of ['pointerup','pointercancel'])addEventListener(n,()=>pid=null);
+$('bGo').textContent='Start running';$('bGo').onclick=$('bAgain').onclick=play;
+$('bPause').onclick=()=>pause(true);$('bRes').onclick=()=>pause(false);
+$('bSnd').onclick=()=>{muted=!muted;showMute();try{localStorage.setItem('samie_mute',muted?1:0)}catch{}document.activeElement?.blur()};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause(true)});
+</script>
+</body>
+</html>
