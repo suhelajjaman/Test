@@ -257,9 +257,10 @@ function play(){audio();reset();msgT=0;$('msg').style.opacity=0;mode='play';note
 function pause(on){if(on&&mode==='play'){mode='pause';$('paused').hidden=false}else if(!on&&mode==='pause'){mode='play';$('paused').hidden=true;document.activeElement?.blur()}}
 
 /* ---------- drawing ---------- */
-let scroll=0,hudT=0;
+let scroll=0,hudT=0,ph=0; // ph: how far through her stride Samie is
 function pose(dt){
-  const running=mode==='play'||mode==='menu',sp=mode==='menu'?9:G.speed,ph=clock*(9+sp*.28);
+  const running=mode==='play'||mode==='menu',sp=mode==='menu'?9:G.speed,fast=Math.max(0,Math.min(1,(sp-START)/(TOP-START)));
+  ph+=dt*(mode==='menu'?14:21+fast*14); // legs turn over quicker as the road speeds up
   if(mode==='menu')scroll+=sp*dt;else scroll=G.dist;
   for(const t of tiles){let z=t.base+scroll;while(z>TILE*1.5){t.base-=TILE*COUNT;z-=TILE*COUNT;dress(t)}while(z<-TILE*(COUNT-1.5)){t.base+=TILE*COUNT;z+=TILE*COUNT}t.g.position.z=z}
   bend.value=Math.sin(scroll/170)*.0011;
@@ -267,11 +268,11 @@ function pose(dt){
   const air=G.y>0,sl=G.slide>0&&!air,sw=air?.5:Math.sin(ph)*1.05;
   if(mode==='caught'||mode==='over'){samie.rotation.x+=(-1.45-samie.rotation.x)*Math.min(1,dt*9);S.lL.rotation.x=.2;S.lR.rotation.x=-.3;S.aL.rotation.x=S.aR.rotation.x=2.8;S.eL.rotation.x=S.eR.rotation.x=.3;S.kL.rotation.x=-.2;S.kR.rotation.x=-.6}
   else if(running){samie.rotation.x=sl?1.15:0;samie.position.y+=sl?-.13:Math.abs(Math.cos(ph))*.09*(air?0:1);samie.rotation.y=(G.x-(G.lane-1)*LANE)*.25;samie.rotation.z=((G.lane-1)*LANE-G.x)*-.09;
-    const c=Math.cos(ph),bendK=v=>-(.22+1.35*Math.max(0,v));
-    S.body.rotation.x=sl?-.25:-.16;S.body.rotation.y=sl||air?0:sw*-.14;
-    S.lL.rotation.x=sl?.25:air?1.05:sw*.8+.12;S.lR.rotation.x=sl?.75:air?-.35:-sw*.8+.12;S.kL.rotation.x=sl?-.1:air?-1.3:bendK(c);S.kR.rotation.x=sl?-1.25:air?-.9:bendK(-c);
-    S.aL.rotation.x=sl?-.7:air?-.5:-sw*.75;S.aR.rotation.x=sl?.9:air?1.5:sw*.75;S.eL.rotation.x=S.eR.rotation.x=sl?.5:1.45;S.aL.rotation.z=air?-.6:-.14;S.aR.rotation.z=air?.6:.14;
-    S.pony.rotation.x=(sl?-.5:.45)+Math.sin(ph*2)*.2+(air?G.vy*-.05:0);S.pony.rotation.z=sw*.28;S.head.rotation.x=sl?-.5:.1}
+    const c=Math.cos(ph),reach=.85+fast*.22,bendK=v=>-(.22+(1.5+fast*.3)*Math.max(0,v));
+    S.body.rotation.x=sl?-.25:-.2-fast*.16;S.body.rotation.y=sl||air?0:sw*-.14;
+    S.lL.rotation.x=sl?.25:air?1.05:sw*reach+.16;S.lR.rotation.x=sl?.75:air?-.35:-sw*reach+.16;S.kL.rotation.x=sl?-.1:air?-1.3:bendK(c);S.kR.rotation.x=sl?-1.25:air?-.9:bendK(-c);
+    S.aL.rotation.x=sl?-.7:air?-.5:-sw*(reach-.02);S.aR.rotation.x=sl?.9:air?1.5:sw*(reach-.02);S.eL.rotation.x=S.eR.rotation.x=sl?.5:1.45;S.aL.rotation.z=air?-.6:-.14;S.aR.rotation.z=air?.6:.14;
+    S.pony.rotation.x=(sl?-.5:.45)+fast*.35+Math.sin(ph)*.16+(air?G.vy*-.05:0);S.pony.rotation.z=sw*.28;S.head.rotation.x=sl?-.5:.1}
   samie.visible=!(G.safe>0&&mode==='play'&&Math.sin(clock*40)>.3);S.umb.visible=G.umb&&G.slide<=0;
   const gz=mode==='menu'?1.9:G.goose;goose.position.set(goose.position.x+((mode==='menu'?1.3:G.x+(mode==='play'?.55:.8))-goose.position.x)*Math.min(1,dt*7),Math.abs(Math.sin(ph))*.12,gz);
   goose.visible=gz<6.2;const fl=Math.sin(clock*22)*.6;Gz.wL.rotation.z=-.25-fl;Gz.wR.rotation.z=.25+fl;Gz.lL.rotation.x=sw;Gz.lR.rotation.x=-sw;
